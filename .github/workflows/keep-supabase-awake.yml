@@ -1,7 +1,9 @@
 name: Keep Supabase awake
 
 # Supabase pauses free-tier projects after 7 days without activity.
-# A small read every few days keeps the project active.
+# A small write every few days keeps the project active. An anon read of
+# tracklc_stores returns [] under row-level security and didn't count, so this
+# calls the keepalive() function from SUPABASE_SETUP.md, which updates a row.
 on:
   schedule:
     - cron: '0 12 */3 * *'
@@ -19,10 +21,12 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          curl --fail --silent --show-error \
-            "$SUPABASE_URL/rest/v1/tracklc_stores?select=*&limit=1" \
+          curl --fail-with-body --silent --show-error -X POST \
+            "$SUPABASE_URL/rest/v1/rpc/keepalive" \
             -H "apikey: $SUPABASE_ANON_KEY" \
-            -H "Authorization: Bearer $SUPABASE_ANON_KEY"
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            -d '{}'
 
   # GitHub disables scheduled workflows after 60 days without commits.
   # Push an empty commit once the latest one is 50 days old.

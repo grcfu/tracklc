@@ -42,6 +42,32 @@ create policy "Users update own store"
 
 Row-level security means each account can only ever read/write **its own** row.
 
+### Keepalive (stops the free-tier project from being paused)
+The `Keep Supabase awake` GitHub Action calls this function every 3 days. It
+writes one row, which counts as real activity. A plain read doesn't count,
+because row-level security returns nothing to the anon key. Run this once:
+
+```sql
+create table if not exists public.keepalive (
+  id        int primary key default 1 check (id = 1),
+  pinged_at timestamptz not null default now()
+);
+insert into public.keepalive default values on conflict do nothing;
+alter table public.keepalive enable row level security;  -- no policies: not directly readable/writable
+
+create or replace function public.keepalive()
+returns timestamptz
+language sql
+security definer
+set search_path = public
+as $$
+  update public.keepalive set pinged_at = now() where id = 1 returning pinged_at;
+$$;
+
+revoke execute on function public.keepalive() from public;
+grant execute on function public.keepalive() to anon;
+```
+
 ## 3. Enable Google sign-in
 1. Supabase → **Authentication → Providers → Google** → toggle **Enable**. Note
    the **Callback URL** it shows (`https://<ref>.supabase.co/auth/v1/callback`).
